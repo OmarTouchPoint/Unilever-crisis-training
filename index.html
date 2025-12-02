@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz de Crisis Interactivo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Fuentes -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* Animaciones personalizadas */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes zoomIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        
+        .animate-fade-in { animation: fadeIn 0.5s ease-out; }
+        .animate-slide-up { animation: slideUp 0.5s ease-out; }
+        .animate-zoom-in { animation: zoomIn 0.3s ease-out; }
+
+        .hidden-screen { display: none !important; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen overflow-hidden flex flex-col">
+
+    <!-- --- ESTADOS DEL JUEGO (PANTALLAS) --- -->
+
+    <!-- 1. PANTALLA DE CARGA -->
+    <div id="loader-screen" class="screen flex flex-col items-center justify-center h-full w-full bg-gradient-to-br from-blue-50 to-indigo-100 absolute inset-0 z-50">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-indigo-600 mb-4"></div>
+        <h2 class="text-xl font-semibold text-indigo-800 animate-pulse">Cargando configuración...</h2>
+    </div>
+
+    <!-- 2. PANTALLA DE REGISTRO -->
+    <div id="register-screen" class="screen hidden-screen flex items-center justify-center h-full w-full bg-blue-50 absolute inset-0 z-40">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md text-center animate-zoom-in">
+            <h1 class="text-3xl font-bold text-indigo-700 mb-2">Quiz de Crisis</h1>
+            <p class="text-gray-500 mb-6">Ingresa tus datos para comenzar</p>
+            
+            <input type="text" id="username-input" placeholder="Tu nombre" class="w-full p-3 border-2 border-indigo-100 rounded-lg mb-6 text-lg focus:outline-none focus:border-indigo-500 transition">
+
+            <p class="text-left text-gray-600 mb-2 font-medium">Elige tu avatar:</p>
+            <div class="grid grid-cols-6 gap-2 mb-8" id="avatar-grid">
+                <!-- Los avatares se generan con JS -->
+            </div>
+
+            <button id="start-btn" disabled class="w-full bg-indigo-600 text-white py-3 rounded-lg text-lg font-bold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg">
+                Unirse al juego
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. INTERFAZ PRINCIPAL DEL JUEGO (Header + Contenido + Footer) -->
+    <div id="game-ui" class="hidden-screen flex flex-col h-full w-full relative">
+        
+        <!-- Header -->
+        <div class="bg-white p-4 shadow-sm flex justify-between items-center z-10 shrink-0">
+            <div class="flex items-center gap-2">
+                <span id="user-avatar-display" class="text-2xl"></span>
+                <span id="user-name-display" class="font-bold text-slate-700"></span>
+            </div>
+            <div class="text-sm font-medium text-slate-400">
+                Pregunta <span id="q-current-num">1</span> de <span id="q-total-num">6</span>
+            </div>
+        </div>
+
+        <!-- Área de Contenido Central (Scrollable) -->
+        <div id="main-scroll-container" class="flex-grow relative flex flex-col items-center justify-start p-4 w-full max-w-4xl mx-auto overflow-y-auto pb-32 scroll-smooth">
+            
+            <!-- Intro Intersticial (Número gigante) -->
+            <div id="question-intro" class="hidden-screen absolute inset-0 bg-white z-20 flex items-center justify-center flex-col animate-zoom-in h-full">
+                <h2 id="intro-number" class="text-8xl font-black text-slate-800 mb-4">1</h2>
+                <p class="text-2xl text-slate-500">Prepárate...</p>
+            </div>
+
+            <!-- Contenido de Pregunta -->
+            <div id="question-content" class="w-full flex flex-col items-center animate-slide-up">
+                <h2 id="question-text" class="text-xl md:text-2xl font-bold text-slate-800 leading-tight text-center mb-6">
+                    Texto de la pregunta...
+                </h2>
+
+                <div class="relative w-full max-w-2xl aspect-video bg-slate-200 rounded-xl overflow-hidden shadow-lg mb-6 group shrink-0">
+                    <!-- Timer Overlay en imagen (Fase Lectura) -->
+                    <div id="read-timer-badge" class="absolute top-4 right-4 bg-black/50 text-white px-4 py-2 rounded-full font-mono text-xl backdrop-blur-sm flex items-center gap-2 animate-pulse hidden">
+                        <i data-lucide="timer" class="w-5 h-5"></i>
+                        <span id="read-time-display">15</span>s
+                    </div>
+                    <img id="question-image" src="" alt="Question context" class="w-full h-full object-cover transition-transform duration-[15000ms] ease-linear scale-100 group-hover:scale-105">
+                </div>
+                
+                <!-- Opciones de Respuesta (Fase Respuesta) -->
+                <div id="options-container" class="w-full grid grid-cols-3 gap-4 h-48 hidden mb-6">
+                    <!-- Botones generados dinámicamente -->
+                </div>
+
+                <!-- SECCIÓN DE FEEDBACK (INLINE) -->
+                <div id="feedback-section" class="w-full hidden animate-fade-in mb-8">
+                    <div id="feedback-container" class="bg-gray-800 rounded-2xl p-6 shadow-xl transition-colors duration-500 text-center text-white relative overflow-hidden">
+                        
+                        <!-- Fondo decorativo sutil -->
+                        <div class="absolute inset-0 bg-white/5 pointer-events-none"></div>
+
+                        <div class="relative z-10 flex flex-col items-center">
+                            <div id="feedback-icon-container" class="mb-4"></div>
+                            
+                            <h2 id="feedback-title" class="text-3xl md:text-4xl font-bold mb-2">¡Tiempo agotado!</h2>
+                            
+                            <div id="feedback-score" class="text-lg font-mono bg-white/20 px-4 py-1 rounded-full inline-block mb-6 hidden backdrop-blur-sm border border-white/30">
+                                +0 pts
+                            </div>
+                            
+                            <div class="bg-white/10 p-6 rounded-xl w-full max-w-2xl text-left border-l-4 border-white/50">
+                                <h4 class="font-bold text-xs uppercase text-white/60 mb-2 tracking-widest">Impacto / Explicación</h4>
+                                <p id="feedback-context" class="text-lg leading-relaxed font-medium">Explicación...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="bg-slate-900 text-white p-4 safe-area-bottom shrink-0 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+            <div class="max-w-4xl mx-auto flex items-center justify-between">
+                <div class="flex flex-col">
+                    <span class="text-xs text-slate-400 uppercase tracking-wider">Tu Puntaje</span>
+                    <span id="user-score-display" class="font-mono text-2xl font-bold text-yellow-400">0</span>
+                </div>
+
+                <!-- Barra de Progreso / Timer -->
+                <div id="timer-bar-container" class="flex-grow mx-8 hidden">
+                    <div class="flex justify-between text-xs text-slate-400 mb-1">
+                        <span id="timer-label">Leyendo...</span>
+                        <span><span id="timer-seconds">0</span>s</span>
+                    </div>
+                    <div class="h-3 bg-slate-700 rounded-full overflow-hidden">
+                        <div id="progress-fill" class="h-full bg-blue-500" style="width: 100%"></div>
+                    </div>
+                </div>
+
+                <!-- Botón Siguiente -->
+                <div id="next-btn-container" class="w-[120px] flex justify-end">
+                    <button id="next-btn" class="hidden bg-white text-slate-900 px-6 py-2 rounded-full font-bold hover:bg-slate-200 transition flex items-center gap-2 shadow-lg">
+                        Siguiente <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. PANTALLA DE RESULTADOS FINALES -->
+    <div id="results-screen" class="hidden-screen flex flex-col items-center justify-center h-full w-full bg-gradient-to-b from-blue-100 to-white p-4 absolute inset-0 z-50 overflow-y-auto">
+        <h1 class="text-4xl font-bold text-indigo-800 mt-8 mb-2">Resultados Finales</h1>
+        <p class="text-gray-600 mb-8">¡Gracias por participar!</p>
+
+        <div id="leaderboard-container" class="w-full max-w-lg space-y-4 mb-8">
+            <!-- Ranking generado por JS -->
+        </div>
+        
+        <button onclick="location.reload()" class="mt-4 text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-2">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Jugar de nuevo
+        </button>
+    </div>
+
+    <!-- LOGICA JAVASCRIPT -->
+    <script>
+        // --- DATOS ---
+        const QUESTIONS_DATA = [
+            {
+                id: 1,
+                text: "Llega un aviso al conmutador informando que tienen secuestrado al gerente de planta. La persona en la llamada amenaza con lastimar al gerente si se contacta a la policía. Pide que se avise al director y que esperen instrucciones.",                
+                image: "assets/img/s1.jpg",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'red',
+                context: "Razón: Amenaza directa a la vida e integridad de un empleado. Impacto: Riesgo de daño físico o muerte, pánico generalizado, interrupción total de operaciones y grave crisis de reputación y seguridad."
+            },
+            {
+                id: 2,
+                text: "Tras un sismo de baja intensidad que se siente en la planta, se detecta un colapso parcial de la estructura de un almacén, dejando personas atrapadas, pero sin heridas. Los atrapados y otros empleados, de manera divertida, mandan WhatsApps y suben a redes sociales su situación.",                
+                image: "assets/img/s2.png",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'yellow',
+                context: "Razón: Incidente de seguridad con moderado potencial de escalación."
+            },
+            {
+                id: 3,
+                text: "Se reporta por canales anónimos que personal del área de control de calidad aceptó sobornos para aprobar sistemáticamente lotes con contaminación microbiológica.",
+                image: "assets/img/s3.png",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'green',
+                context: "Razón: Dados los controles internos, la veracidad es mínima, pero requiere investigación antes de escalar. "
+            },
+            {
+                id: 4,
+                text: 'Mujeres extrabajadoras acusan al director de RRHH de ponerlas en una "lista negra". Aseguran que les han negado trabajos por pertenecer a dicha lista.',
+                image: "assets/img/s4.png",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'green',
+                context: "Razón: Es un tema administrativo, que requiere atención interna y directa con las afectadas, más no acciones proactivas."
+            },
+            {
+                id: 5,
+                text: "Llegan activistas de una reconocida organización internacional con pancartas y protestas verbales en contra del uso de plásticos. Los acompañan algunos medios locales y reconocidos influencers ambientales.",                
+                image: "assets/img/s5.jpg",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'yellow',
+                context: "Razón: Protesta pública con alta visibilidad mediática requiere acción a nivel Corporativo."
+            },
+            {
+                id: 6,
+                text: "Proveedores externos reportan extorsión sistemática en sus entregas a la planta y amenazan con descontinuar el servicio.",                
+                image: "assets/img/s6.png",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'green',
+                context: "Razón: Corrupción en la cadena de suministro podría un tema serio, pero la investigación sería interna y no requiere escalación."
+            },
+            {
+                id: 7,
+                text: "Una explosión (aparentemente provocada) en una planta vecina durante la madrugada, causa corte de energía, falta de visibilidad, humo tóxico y aparentes afectaciones a personal de seguridad e intendencia.",                
+                image: "assets/img/s7.png",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'red',
+                context: "Razón: Cualquier afectación a las vidas humanas, y con afectaciones mayores a la operación, debe de ser enfrentada en modalidad de crisis."
+            },
+            {
+                id: 8,
+                text: "Trabajadores y oficinistas de la empresa detectan en redes sociales un video, recolectado con un dron, que muestra la filtración de desechos “tóxicos” al río. Aseguran en los videos que provienen de la fábrica.",                
+                image: "assets/img/s8.png",
+                durationRead: 8,
+                durationAnswer: 5,
+                correctOption: 'yellow',
+                context: "Razón: Evidencia de posible contaminación ambiental grave, requiere validación y monitoreo, antes de tomar acciones públicas."
+            },
+            
+        ];
+
+        const IMAGE_AVATARS = Array.from({length: 15}, (_, i) => `assets/img/avatars/avatar-${i + 1}.png`);
+        
+        const OPTIONS_CONFIG = {
+            green: { label: 'Incidente', color: 'bg-green-500', iconColor: 'text-green-600', ring: 'ring-green-700' },
+            yellow: { label: 'Issue', color: 'bg-yellow-500', iconColor: 'text-yellow-600', ring: 'ring-yellow-700' },
+            red: { label: 'Crisis', color: 'bg-red-500', iconColor: 'text-red-600', ring: 'ring-red-700' }
+        };
+
+        // --- ESTADO GLOBAL ---
+        let state = {
+            user: { name: '', avatar: '', score: 0 },
+            currentQuestionIdx: 0,
+            timer: null,
+            timeLeft: 0,
+            phase: 'loader', // loader, register, intro, read, answer, feedback, results
+            selectedOption: null
+        };
+
+        // --- ELEMENTOS DOM ---
+        const screens = {
+            loader: document.getElementById('loader-screen'),
+            register: document.getElementById('register-screen'),
+            game: document.getElementById('game-ui'),
+            results: document.getElementById('results-screen')
+        };
+        
+        const els = {
+            inputName: document.getElementById('username-input'),
+            avatarGrid: document.getElementById('avatar-grid'),
+            startBtn: document.getElementById('start-btn'),
+            userNameDisplay: document.getElementById('user-name-display'),
+            userAvatarDisplay: document.getElementById('user-avatar-display'),
+            userScoreDisplay: document.getElementById('user-score-display'),
+            qCurrentNum: document.getElementById('q-current-num'),
+            qTotalNum: document.getElementById('q-total-num'),
+            introOverlay: document.getElementById('question-intro'),
+            introNumber: document.getElementById('intro-number'),
+            questionText: document.getElementById('question-text'),
+            questionImage: document.getElementById('question-image'),
+            readTimerBadge: document.getElementById('read-timer-badge'),
+            readTimeDisplay: document.getElementById('read-time-display'),
+            optionsContainer: document.getElementById('options-container'),
+            
+            // Sección Feedback Inline
+            feedbackSection: document.getElementById('feedback-section'),
+            feedbackContainer: document.getElementById('feedback-container'),
+            feedbackIconContainer: document.getElementById('feedback-icon-container'),
+            feedbackTitle: document.getElementById('feedback-title'),
+            feedbackScore: document.getElementById('feedback-score'),
+            feedbackContext: document.getElementById('feedback-context'),
+            
+            timerBarContainer: document.getElementById('timer-bar-container'),
+            timerLabel: document.getElementById('timer-label'),
+            timerSeconds: document.getElementById('timer-seconds'),
+            progressFill: document.getElementById('progress-fill'),
+            nextBtn: document.getElementById('next-btn'),
+            leaderboard: document.getElementById('leaderboard-container'),
+            mainScrollContainer: document.getElementById('main-scroll-container') // Agregado
+        };
+
+        // --- INICIALIZACIÓN ---
+        window.addEventListener('load', () => {
+            lucide.createIcons();
+            setTimeout(() => showScreen('register'), 1000);
+            renderAvatars();
+        });
+
+        function showScreen(screenName) {
+            Object.values(screens).forEach(el => el.classList.add('hidden-screen'));
+            if(screens[screenName]) screens[screenName].classList.remove('hidden-screen');
+            state.phase = screenName;
+        }
+
+        // --- LÓGICA DE REGISTRO ---
+        let tempAvatar = IMAGE_AVATARS[0];
+        
+        function renderAvatars() {
+            els.avatarGrid.innerHTML = '';
+            IMAGE_AVATARS.forEach(avatarSrc => {
+                const btn = document.createElement('button');
+                btn.className = `p-1 rounded-lg transition transform hover:scale-110 border-2 ${tempAvatar === avatarSrc ? 'bg-indigo-100 border-indigo-500' : 'bg-gray-50 border-transparent'}`;
+                btn.innerHTML = `<img src="${avatarSrc}" alt="Avatar" class="w-full h-full object-cover rounded-md aspect-square">`;
+                btn.onclick = () => {
+                    tempAvatar = avatarSrc;
+                    renderAvatars();
+                };
+                els.avatarGrid.appendChild(btn);
+            });
+        }
+
+        els.inputName.addEventListener('input', (e) => {
+            els.startBtn.disabled = e.target.value.trim() === '';
+        });
+
+        els.startBtn.addEventListener('click', () => {
+            state.user.name = els.inputName.value.trim();
+            state.user.avatar = tempAvatar;
+            
+            // Actualizar UI Header
+            els.userNameDisplay.textContent = state.user.name;
+            els.userAvatarDisplay.innerHTML = `<img src="${state.user.avatar}" class="w-8 h-8 rounded-full object-cover">`;
+            els.qTotalNum.textContent = QUESTIONS_DATA.length;
+            
+            showScreen('game');
+            startQuestionFlow(0);
+        });
+
+        // --- FLUJO DEL JUEGO ---
+
+        function startQuestionFlow(index) {
+            state.currentQuestionIdx = index;
+            state.selectedOption = null;
+            els.qCurrentNum.textContent = index + 1;
+            
+            // 1. Mostrar Overlay de "Prepárate" (Cubre la pantalla)
+            els.introNumber.textContent = index + 1;
+            els.introOverlay.classList.remove('hidden-screen');
+
+            setTimeout(() => {
+                // 2. PRE-CARGA del contenido (Ocurre DEBAJO del overlay)
+                const q = QUESTIONS_DATA[index];
+
+                // Reset UI de respuesta
+                els.optionsContainer.innerHTML = ''; 
+                els.optionsContainer.classList.add('hidden');
+                els.feedbackSection.classList.add('hidden'); 
+                els.nextBtn.classList.add('hidden');
+                
+                // Cargar datos visuales de la pregunta
+                els.questionText.textContent = q.text;
+                els.questionImage.src = q.image;
+                els.readTimerBadge.classList.remove('hidden'); // Mostrar badge de timer
+                els.readTimeDisplay.textContent = q.durationRead;
+            }, 500); // Pequeña demora para que se vea el cambio
+
+            // Resetear Scroll al inicio
+            if (els.mainScrollContainer) els.mainScrollContainer.scrollTop = 0;
+
+            // 3. Esperar con el overlay visible (Simular tiempo de "preparación")
+            setTimeout(() => {
+                els.introOverlay.classList.add('hidden-screen');
+                startReadingPhase();
+            }, 2000);
+        }
+
+        function startReadingPhase() {
+            const q = QUESTIONS_DATA[state.currentQuestionIdx];
+            state.phase = 'read';
+            
+            // El contenido ya está cargado, solo iniciamos el timer
+            startTimer(q.durationRead, 'LEYENDO...', 'bg-blue-500', () => {
+                startAnsweringPhase();
+            });
+        }
+
+        function startAnsweringPhase() {
+            const q = QUESTIONS_DATA[state.currentQuestionIdx];
+            state.phase = 'answer';
+            
+            // UI Cambios
+            els.readTimerBadge.classList.add('hidden');
+            els.optionsContainer.classList.remove('hidden');
+            renderOptions();
+            
+            // AUTO SCROLL hacia las opciones cuando empieza el tiempo de responder
+            setTimeout(() => {
+                els.optionsContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+            
+            // Iniciar Timer Respuesta
+            startTimer(q.durationAnswer, 'RESPONDIENDO...', 'bg-pink-500', () => {
+                handleAnswer(null); // Tiempo agotado
+            });
+        }
+
+        function renderOptions() {
+            els.optionsContainer.innerHTML = '';
+
+            // Simular datos de usuarios (Esto vendrá de Airtable luego)
+            const mockVotes = {
+                green: Math.floor(Math.random() * 20),
+                yellow: Math.floor(Math.random() * 20),
+                red: Math.floor(Math.random() * 20)
+            };
+
+            // 1. Definimos la relación entre el key y el nombre del archivo
+            const flagImages = {
+                green: 'assets/img/bandera-verde.png',
+                yellow: 'assets/img/bandera-amarilla.png',
+                red: 'assets/img/bandera-roja.png'
+            };
+
+            ['green', 'yellow', 'red'].forEach(key => {
+                const conf = OPTIONS_CONFIG[key];
+                const btn = document.createElement('button');
+                
+                // 2. Creamos la etiqueta IMG
+                // Usamos 'w-16 h-16' (64px) para mantener el tamaño del diseño original
+                // 'object-contain' asegura que la bandera no se deforme
+                const imgHtml = `<img src="${flagImages[key]}" alt="Bandera ${conf.label}" class="w-16 h-16 object-contain mb-1 drop-shadow-sm" />`;
+                
+                // Estructura del botón con el badge de conteo oculto
+                btn.className = `relative rounded-xl flex flex-col items-center justify-center shadow-md transition-all transform hover:scale-105 active:scale-95 ${conf.color} p-4 group`;
+                
+                // Insertamos imgHtml en lugar de svgHtml
+                btn.innerHTML = `
+                    ${imgHtml}
+                    <span class="text-white font-bold mt-2 text-lg drop-shadow-md">${conf.label}</span>
+                    
+                    <div class="vote-count-pill hidden absolute bottom-2 right-2 bg-black/40 text-white text-xs px-2 py-1 rounded-full font-bold items-center gap-1 backdrop-blur-sm border border-white/20">
+                        <i data-lucide="users" class="w-3 h-3"></i>
+                        <span>${mockVotes[key]}</span>
+                    </div>
+                `;
+                
+                btn.onclick = () => {
+                    if (state.phase === 'answer' && !state.selectedOption) {
+                        handleAnswer(key);
+                    }
+                };
+                
+                els.optionsContainer.appendChild(btn);
+            });
+            lucide.createIcons();
+        }
+
+        // --- SISTEMA DE PUNTUACIÓN Y FEEDBACK ---
+
+        function handleAnswer(selectedKey) {
+            clearInterval(state.timer); // Parar timer
+            state.selectedOption = selectedKey;
+            state.phase = 'feedback';
+            
+            const q = QUESTIONS_DATA[state.currentQuestionIdx];
+            const isCorrect = selectedKey === q.correctOption;
+            let points = 0;
+
+            // Calcular puntos
+            if (isCorrect) {
+                const maxTime = q.durationAnswer;
+                // state.timeLeft tiene el tiempo remanente exacto
+                points = Math.max(10, Math.round((state.timeLeft / maxTime) * 100));
+                state.user.score += points;
+                
+                // Actualizar score en UI global
+                els.userScoreDisplay.textContent = state.user.score;
+                
+                // Animación simple del score
+                els.userScoreDisplay.classList.add('scale-125');
+                setTimeout(() => els.userScoreDisplay.classList.remove('scale-125'), 200);
+            }
+
+            // Enviar a "Backend" (Log simulado)
+            console.log(`DATA TO N8N/AIRTABLE -> User: ${state.user.name}, Q: ${q.id}, Ans: ${selectedKey}, Pts: ${points}`);
+
+            showFeedbackUI(isCorrect, points, selectedKey);
+        }
+
+        function showFeedbackUI(isCorrect, points, selectedKey) {
+            const q = QUESTIONS_DATA[state.currentQuestionIdx];
+            
+            // 1. Mostrar Sección Inline de Feedback
+            els.feedbackSection.classList.remove('hidden');
+            
+            // 2. Colorear fondo de la sección según resultado
+            const bgClass = !selectedKey ? 'bg-gray-800' : (isCorrect ? 'bg-green-600' : 'bg-red-600');
+            els.feedbackContainer.className = `rounded-2xl p-6 shadow-xl transition-colors duration-500 text-center text-white relative overflow-hidden ${bgClass}`;
+
+            // 3. Icono y Texto
+            if (!selectedKey) {
+                els.feedbackIconContainer.innerHTML = `<i data-lucide="timer" class="w-16 h-16 mx-auto"></i>`;
+                els.feedbackTitle.textContent = "¡Se acabó el tiempo!";
+                els.feedbackScore.classList.add('hidden');
+            } else if (isCorrect) {
+                els.feedbackIconContainer.innerHTML = `<i data-lucide="check-circle" class="w-16 h-16 mx-auto animate-bounce"></i>`;
+                els.feedbackTitle.textContent = "¡Correcto!";
+                els.feedbackScore.textContent = `+${points} pts`;
+                els.feedbackScore.classList.remove('hidden');
+            } else {
+                els.feedbackIconContainer.innerHTML = `<i data-lucide="x-circle" class="w-16 h-16 mx-auto"></i>`;
+                els.feedbackTitle.textContent = "Incorrecto";
+                els.feedbackScore.classList.add('hidden');
+            }
+
+            // 4. Contexto
+            els.feedbackContext.textContent = q.context;
+
+            // 5. Botón Siguiente
+            els.nextBtn.classList.remove('hidden');
+            
+            // 6. Mostrar Conteos en los botones
+            document.querySelectorAll('.vote-count-pill').forEach(el => {
+                el.classList.remove('hidden');
+                el.classList.add('flex');
+            });
+
+            // 7. Pausar animación de barra
+            els.progressFill.style.width = els.progressFill.style.width; 
+
+            // 8. SCROLL HACIA EL FEEDBACK
+            setTimeout(() => {
+                els.feedbackSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+            
+            lucide.createIcons(); 
+        }
+
+        els.nextBtn.addEventListener('click', () => {
+            if (state.currentQuestionIdx < QUESTIONS_DATA.length - 1) {
+                startQuestionFlow(state.currentQuestionIdx + 1);
+            } else {
+                showResultsScreen();
+            }
+        });
+
+        // --- TIMER LOGIC (CORREGIDA) ---
+        function startTimer(duration, label, colorClass, onComplete) {
+            state.timeLeft = duration;
+            els.timerBarContainer.classList.remove('hidden');
+            els.timerLabel.textContent = label;
+            els.timerSeconds.textContent = duration;
+            els.readTimeDisplay.textContent = duration;
+            
+            // 1. Resetear estilo y transición (sin animación)
+            els.progressFill.className = `h-full ${colorClass}`;
+            els.progressFill.style.transition = 'none';
+            els.progressFill.style.width = '100%';
+
+            // 2. Forzar reflow para que el navegador aplique el width: 100% instantáneamente
+            void els.progressFill.offsetWidth;
+
+            // 3. Habilitar transición y establecer width a 0%
+            // Usamos linear para que baje fluidamente durante la duración exacta
+            els.progressFill.style.transition = `width ${duration}s linear`;
+            els.progressFill.style.width = '0%';
+
+            if (state.timer) clearInterval(state.timer);
+            
+            state.timer = setInterval(() => {
+                state.timeLeft--;
+                els.timerSeconds.textContent = Math.max(0, state.timeLeft);
+                els.readTimeDisplay.textContent = Math.max(0, state.timeLeft);
+
+                if (state.timeLeft < 0) {
+                    clearInterval(state.timer);
+                    if (onComplete) onComplete();
+                }
+            }, 1000);
+        }
+
+        // --- RESULTADOS ---
+        function showResultsScreen() {
+            showScreen('results');
+            
+            // Simular Leaderboard
+            const leaderboard = [
+                { name: 'Ana', avatar: IMAGE_AVATARS[1], score: state.user.score + 150 },
+                { name: state.user.name, avatar: state.user.avatar, score: state.user.score },
+                { name: 'Carlos', avatar: IMAGE_AVATARS[2], score: Math.max(0, state.user.score - 50) }
+            ].sort((a, b) => b.score - a.score);
+
+            els.leaderboard.innerHTML = '';
+            
+            leaderboard.forEach((player, index) => {
+                const isMe = player.name === state.user.name;
+                const div = document.createElement('div');
+                div.className = `flex items-center p-4 rounded-xl shadow-md transition-all ${isMe ? 'bg-indigo-600 text-white transform scale-105 ring-4 ring-indigo-200' : 'bg-white text-gray-800'}`;
+                
+                const avatarHtml = `<div class="w-10 h-10 mr-4 rounded-full overflow-hidden flex-shrink-0"><img src="${player.avatar}" class="w-full h-full object-cover"></div>`;
+
+                div.innerHTML = `
+                    <div class="flex-shrink-0 w-10 text-xl font-bold opacity-50">#${index + 1}</div>
+                    ${avatarHtml}
+                    <div class="flex-grow font-bold text-lg">${player.name}</div>
+                    <div class="font-mono text-xl">${player.score} pts</div>
+                `;
+                els.leaderboard.appendChild(div);
+            });
+            
+            lucide.createIcons();
+        }
+
+    </script>
+</body>
+</html>
